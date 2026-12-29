@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1026" />
+  <title>별빛 마을 미니게임 허브</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23161e4a'/%3E%3Cpath fill='%23ffd86b' d='M16 4l3.5 7.4 8.1 1.1-5.9 5.7 1.4 8.1L16 22.4 8.9 26.3l1.4-8.1-5.9-5.7 8.1-1.1z'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <canvas id="starBg" aria-hidden="true"></canvas>
+
+  <main class="hub-shell">
+    <header class="hub-header">
+      <div class="brand">
+        <span class="brand-badge">STARLIGHT ARCADE HUB</span>
+        <h1 class="brand-title">별빛 마을 미니게임</h1>
+        <p class="brand-sub">원하는 미니게임을 골라 바로 플레이하세요!</p>
+      </div>
+
+      <div class="hub-controls">
+        <div id="hubPlaysPill" class="plays-pill" aria-label="오늘 남은 무료 횟수">오늘 남은 횟수: 3/3</div>
+
+        <div class="coin-pill" aria-label="누적 별 코인">
+          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#ffd86b" d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.86L12 17.77 5.82 21 7 14.14 2 9.27l7.1-1.01L12 2z"/>
+          </svg>
+          <span id="hubTotalCoins">0</span>
+        </div>
+
+        <button id="hubMuteBtn" class="icon-btn" type="button" aria-label="음소거 전환" title="음소거 전환">
+          <svg id="hubMuteOn" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
+          </svg>
+          <svg id="hubMuteOff" viewBox="0 0 24 24" aria-hidden="true" style="display:none">
+            <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>
+          </svg>
+        </button>
+
+        <button id="parentGearBtn" class="icon-btn" type="button" aria-label="부모님 관리" title="부모님 관리">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54c-.59.24-1.13.56-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <section id="gamesGrid" class="games-grid" aria-label="미니게임 목록"></section>
+
+    <footer class="hub-footer">
+      별빛 마을 오락실 · 모바일과 데스크톱 어디서나 가볍게 즐겨보세요
+    </footer>
+  </main>
+
+  <div id="hubToast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Parent Control Modal -->
+  <div id="parentModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="parentModalTitle">
+    <div class="modal-card">
+      <div id="parentGateView">
+        <h2 id="parentModalTitle" class="modal-title">부모님 확인</h2>
+        <p class="modal-desc">아이의 실수를 막기 위해 간단한 덧셈 문제를 풀어주세요.</p>
+        <div id="mathQuestion" class="math-question">14 + 9 = ?</div>
+        <input id="mathAnswerInput" class="math-input" type="number" inputmode="numeric" placeholder="정답" aria-label="덧셈 정답 입력" />
+        <div id="mathErrorText" class="math-error"></div>
+        <div class="modal-actions">
+          <button id="mathSubmitBtn" class="modal-btn-primary" type="button">확인</button>
+          <button id="parentGateCloseBtn" class="modal-btn-secondary" type="button">닫기</button>
+        </div>
+      </div>
+
+      <div id="parentControlsView" style="display:none">
+        <h2 class="modal-title">부모님 관리</h2>
+        <p id="parentStatusDesc" class="modal-desc">오늘 남은 횟수: 3/3</p>
+
+        <div class="toggle-row">
+          <span class="toggle-label">무제한 테스트 모드</span>
+          <button id="unlimitedToggleBtn" class="toggle-btn" type="button" aria-pressed="false">OFF</button>
+        </div>
+
+        <div class="modal-actions">
+          <button id="refillPlaysBtn" class="modal-btn-primary" type="button">오늘 3회 다시 충전</button>
+          <button id="parentControlsCloseBtn" class="modal-btn-secondary" type="button">닫기</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./games-config.js"></script>
+  <script>
+    (function () {
+      "use strict";
+
+      const STORAGE_KEY_HUB_COINS = "starlight_hub_total_coins_v1";
+      const STORAGE_KEY_HUB_MUTED = "starlight_hub_muted_v1";
+      const STORAGE_KEY_DAILY_PLAYS = "starlight_daily_plays_v1";
+      const DAILY_LIMIT = 3;
+
+      function getLocalDateKey() {
+        const d = new Date();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        return y + "-" + m + "-" + day;
+      }
+
+      function safeGet(key, fallback) {
+        try {
+          const v = window.localStorage.getItem(key);
+          return v !== null ? v : fallback;
+        } catch (err) {
+          return fallback;
+        }
+      }
+
+      function safeSet(key, val) {
+        try {
+          window.localStorage.setItem(key, String(val));
+        } catch (err) {
+          // Ignore storage restrictions
+        }
+      }
+
+      function loadDailyState() {
+        const today = getLocalDateKey();
+        const raw = safeGet(STORAGE_KEY_DAILY_PLAYS, "");
+        let state = { date: today, remaining: DAILY_LIMIT, unlimited: false };
+        if (raw) {
+          try {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === "object") {
+              const unlimited = !!parsed.unlimited;
+              if (parsed.date === today) {
+                const rem = typeof parsed.remaining === "number" ? Math.max(0, Math.min(DAILY_LIMIT, Math.floor(parsed.remaining))) : DAILY_LIMIT;
+                state = { date: today, remaining: rem, unlimited: unlimited };
+              } else {
+                state = { date: today, remaining: DAILY_LIMIT, unlimited: unlimited };
+                saveDailyState(state);
+              }
+            }
+          } catch (err) {
+            saveDailyState(state);
+          }
+        } else {
+          saveDailyState(state);
+        }
+        return state;
+      }
+
+      function saveDailyState(state) {
+        try {
+          window.localStorage.setItem(STORAGE_KEY_DAILY_PLAYS, JSON.stringify(state));
+        } catch (err) {
+          // Ignore
+        }
+      }
+
+      /* Audio (lazy init + try/catch) */
+      let audioCtx = null;
+      let isMuted = safeGet(STORAGE_KEY_HUB_MUTED, "0") === "1";
+
+      function playClick() {
+        if (isMuted) return;
+        try {
+          if (!audioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (Ctx) audioCtx = new Ctx();
+          }
+          if (!audioCtx) return;
+          if (audioCtx.state === "suspended") audioCtx.resume();
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(620, now);
+          osc.frequency.exponentialRampToValueAtTime(840, now + 0.06);
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(0.08, now + 0.01);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.08);
+        } catch (err) {
+          // Ignore
+        }
+      }
+
+      const hubMuteBtn = document.getElementById("hubMuteBtn");
+      const hubMuteOn = document.getElementById("hubMuteOn");
+      const hubMuteOff = document.getElementById("hubMuteOff");
+      const hubTotalCoinsEl = document.getElementById("hubTotalCoins");
+      const hubPlaysPill = document.getElementById("hubPlaysPill");
+      const parentGearBtn = document.getElementById("parentGearBtn");
+      const parentModal = document.getElementById("parentModal");
+      const parentGateView = document.getElementById("parentGateView");
+      const parentControlsView = document.getElementById("parentControlsView");
+      const mathQuestion = document.getElementById("mathQuestion");
+      const mathAnswerInput = document.getElementById("mathAnswerInput");
+      const mathErrorText = document.getElementById("mathErrorText");
+      const mathSubmitBtn = document.getElementById("mathSubmitBtn");
+      const parentGateCloseBtn = document.getElementById("parentGateCloseBtn");
+      const parentStatusDesc = document.getElementById("parentStatusDesc");
+      const unlimitedToggleBtn = document.getElementById("unlimitedToggleBtn");
+      const refillPlaysBtn = document.getElementById("refillPlaysBtn");
+      const parentControlsCloseBtn = document.getElementById("parentControlsCloseBtn");
+      const gamesGrid = document.getElementById("gamesGrid");
+      const hubToast = document.getElementById("hubToast");
+      let toastTimer = null;
+      let expectedMathAnswer = 0;
+
+      function syncDailyUI() {
+        const st = loadDailyState();
+        hubPlaysPill.classList.remove("empty", "unlimited");
+        if (st.unlimited) {
+          hubPlaysPill.textContent = "오늘 남은 횟수: 무제한";
+          hubPlaysPill.classList.add("unlimited");
+          parentStatusDesc.textContent = "무제한 테스트 모드 ON (기본 남은 횟수: " + st.remaining + "/" + DAILY_LIMIT + ")";
+        } else {
+          hubPlaysPill.textContent = "오늘 남은 횟수: " + st.remaining + "/" + DAILY_LIMIT;
+          if (st.remaining <= 0) hubPlaysPill.classList.add("empty");
+          parentStatusDesc.textContent = "오늘 남은 횟수: " + st.remaining + "/" + DAILY_LIMIT;
+        }
+        unlimitedToggleBtn.textContent = st.unlimited ? "ON" : "OFF";
+        unlimitedToggleBtn.classList.toggle("on", st.unlimited);
+        unlimitedToggleBtn.setAttribute("aria-pressed", st.unlimited ? "true" : "false");
+      }
+
+      function openParentModal() {
+        playClick();
+        const a = 12 + Math.floor(Math.random() * 14);
+        const b = 6 + Math.floor(Math.random() * 9);
+        expectedMathAnswer = a + b;
+        mathQuestion.textContent = a + " + " + b + " = ?";
+        mathAnswerInput.value = "";
+        mathErrorText.textContent = "";
+        parentGateView.style.display = "block";
+        parentControlsView.style.display = "none";
+        parentModal.classList.remove("hidden");
+        setTimeout(function () {
+          mathAnswerInput.focus();
+        }, 40);
+      }
+
+      function closeParentModal() {
+        playClick();
+        parentModal.classList.add("hidden");
+      }
+
+      function checkMathGate() {
+        const val = parseInt(mathAnswerInput.value, 10);
+        if (val === expectedMathAnswer) {
+          playClick();
+          syncDailyUI();
+          parentGateView.style.display = "none";
+          parentControlsView.style.display = "block";
+        } else {
+          mathErrorText.textContent = "정답이 아니에요. 다시 입력해 주세요.";
+          mathAnswerInput.select();
+        }
+      }
+
+      parentGearBtn.addEventListener("click", openParentModal);
+      parentGateCloseBtn.addEventListener("click", closeParentModal);
+      parentControlsCloseBtn.addEventListener("click", closeParentModal);
+      mathSubmitBtn.addEventListener("click", checkMathGate);
+      mathAnswerInput.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") checkMathGate();
+      });
+
+      refillPlaysBtn.addEventListener("click", function () {
+        playClick();
+        const st = loadDailyState();
+        st.date = getLocalDateKey();
+        st.remaining = DAILY_LIMIT;
+        saveDailyState(st);
+        syncDailyUI();
+        showToast("오늘 무료 3회가 다시 충전되었어요!");
+      });
+
+      unlimitedToggleBtn.addEventListener("click", function () {
+        playClick();
+        const st = loadDailyState();
+        st.unlimited = !st.unlimited;
+        saveDailyState(st);
+        syncDailyUI();
+        showToast(st.unlimited ? "무제한 테스트 모드 ON" : "무제한 테스트 모드 OFF");
+      });
+
+      function showToast(msg) {
+        hubToast.textContent = msg;
+        hubToast.classList.add("show");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+          hubToast.classList.remove("show");
+        }, 1800);
+      }
+
+      function syncMuteUI() {
+        hubMuteOn.style.display = isMuted ? "none" : "block";
+        hubMuteOff.style.display = isMuted ? "block" : "none";
+      }
+
+      function syncCoinsUI() {
+        const raw = parseInt(safeGet(STORAGE_KEY_HUB_COINS, "0"), 10);
+        hubTotalCoinsEl.textContent = String(isNaN(raw) || raw < 0 ? 0 : raw);
+      }
+
+      hubMuteBtn.addEventListener("click", function () {
+        isMuted = !isMuted;
+        safeSet(STORAGE_KEY_HUB_MUTED, isMuted ? "1" : "0");
+        syncMuteUI();
+        if (!isMuted) playClick();
+      });
+
+      function getCardIconSvg(icon, accent) {
+        const c = accent || "#ffd86b";
+        if (icon === "tower") {
+          return '<svg viewBox="0 0 32 32" aria-hidden="true"><path fill="' + c + '" d="M16 3l5 6h-3v5h4l-2 14H12L10 14h4V9h-3l5-6z"/><rect x="14" y="17" width="4" height="5" rx="1.5" fill="#12183a"/></svg>';
+        }
+        if (icon === "hoop") {
+          return '<svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="16" rx="7" ry="11" fill="none" stroke="' + c + '" stroke-width="3.6"/><circle cx="16" cy="5" r="2.2" fill="#fff8d6"/><circle cx="11" cy="16" r="2" fill="#7ee3ff"/></svg>';
+        }
+        if (icon === "star") {
+          return '<svg viewBox="0 0 32 32" aria-hidden="true"><path fill="' + c + '" d="M16 4l3.6 7.5 8.2 1.1-6 5.8 1.5 8.2L16 22.6 8.7 26.6l1.5-8.2-6-5.8 8.2-1.1z"/></svg>';
+        }
+        if (icon === "cloud") {
+          return '<svg viewBox="0 0 32 32" aria-hidden="true"><path fill="' + c + '" d="M10 23h13a5 5 0 0 0 .8-9.9A6.8 6.8 0 0 0 10.6 11a5.2 5.2 0 0 0-.6 12z"/></svg>';
+        }
+        if (icon === "candy") {
+          return '<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="7.5" fill="' + c + '"/><path fill="#ffd86b" d="M5 11l5 5-5 5v-10zm22 0v10l-5-5 5-5z"/></svg>';
+        }
+        return '<svg viewBox="0 0 32 32" aria-hidden="true"><path stroke="' + c + '" stroke-width="3" stroke-linecap="round" d="M16 8v16M8 16h16"/></svg>';
+      }
+
+      const LOCK_SVG = '<svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17 9h-1V7a4 4 0 0 0-8 0v2H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2zm-7-2a2 2 0 1 1 4 0v2h-4V7z"/></svg>';
+
+      function renderGames() {
+        const list = window.STARLIGHT_GAMES || [];
+        gamesGrid.innerHTML = "";
+
+        list.forEach(function (g) {
+          if (g.status === "placeholder") {
+            const box = document.createElement("div");
+            box.className = "game-card placeholder";
+            box.dataset.gameId = g.id;
+            box.innerHTML =
+              '<div class="card-icon-wrap">' + getCardIconSvg(g.icon, g.accent) + "</div>" +
+              '<h2 class="card-title">' + g.title + "</h2>" +
+              '<p class="card-sub">' + g.subtitle + "</p>";
+            gamesGrid.appendChild(box);
+            return;
+          }
+
+          if (g.status === "active") {
+            const link = document.createElement("a");
+            link.className = "game-card active";
+            link.href = g.url;
+            link.dataset.gameId = g.id;
+            if (g.external) {
+              link.target = "_blank";
+              link.rel = "noopener noreferrer";
+            }
+            link.innerHTML =
+              '<div>' +
+                '<div class="card-top">' +
+                  '<span class="card-num">' + g.num + "</span>" +
+                  '<span class="card-status play">' + (g.external ? "외부 링크" : "PLAY") + "</span>" +
+                "</div>" +
+                '<div class="card-icon-wrap">' + getCardIconSvg(g.icon, g.accent) + "</div>" +
+                '<h2 class="card-title">' + g.title + "</h2>" +
+                '<p class="card-sub">' + g.subtitle + "</p>" +
+              "</div>" +
+              '<div class="card-footer"><span>지금 시작하기</span><span>→</span></div>';
+            link.addEventListener("click", playClick);
+            gamesGrid.appendChild(link);
+            return;
+          }
+
+          const locked = document.createElement("button");
+          locked.type = "button";
+          locked.className = "game-card locked";
+          locked.dataset.gameId = g.id;
+          locked.setAttribute("aria-disabled", "true");
+          locked.innerHTML =
+            '<div style="text-align:left;width:100%">' +
+              '<div class="card-top">' +
+                '<span class="card-num">' + g.num + "</span>" +
+                '<span class="card-status locked">' + LOCK_SVG + " " + (g.badge || "준비 중") + "</span>" +
+              "</div>" +
+              '<div class="card-icon-wrap">' + getCardIconSvg(g.icon, g.accent) + "</div>" +
+              '<h2 class="card-title">' + g.title + "</h2>" +
+              '<p class="card-sub">' + g.subtitle + "</p>" +
+            "</div>" +
+            '<div class="card-footer" style="width:100%"><span>곧 공개 예정</span><span>' + LOCK_SVG + "</span></div>";
+          locked.addEventListener("click", function () {
+            playClick();
+            showToast(g.title + " 게임은 준비 중이에요!");
+          });
+          gamesGrid.appendChild(locked);
+        });
+      }
+
+      /* Subtle twinkling starfield background canvas (non-zero guard) */
+      const starCanvas = document.getElementById("starBg");
+      const sctx = starCanvas.getContext("2d");
+      const bgStars = [];
+      let sw = 1;
+      let sh = 1;
+
+      function initStars() {
+        bgStars.length = 0;
+        for (let i = 0; i < 48; i++) {
+          bgStars.push({
+            rx: Math.random(),
+            ry: Math.random(),
+            r: 0.8 + Math.random() * 1.6,
+            phase: Math.random() * Math.PI * 2,
+            speed: 1.0 + Math.random() * 1.8
+          });
+        }
+      }
+
+      function resizeStarBg() {
+        sw = Math.max(1, Math.floor(window.innerWidth || 390));
+        sh = Math.max(1, Math.floor(window.innerHeight || 844));
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        starCanvas.width = Math.max(1, Math.floor(sw * dpr));
+        starCanvas.height = Math.max(1, Math.floor(sh * dpr));
+        sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function drawStars(ts) {
+        const t = ts / 1000;
+        sctx.clearRect(0, 0, sw, sh);
+        for (let i = 0; i < bgStars.length; i++) {
+          const st = bgStars[i];
+          const alpha = 0.25 + 0.65 * (0.5 + 0.5 * Math.sin(t * st.speed + st.phase));
+          sctx.fillStyle = "rgba(255, 246, 206, " + alpha.toFixed(3) + ")";
+          sctx.beginPath();
+          sctx.arc(st.rx * sw, st.ry * sh, st.r, 0, Math.PI * 2);
+          sctx.fill();
+        }
+        window.requestAnimationFrame(drawStars);
+      }
+
+      window.addEventListener("resize", resizeStarBg);
+      window.addEventListener("pageshow", function () {
+        syncCoinsUI();
+        syncDailyUI();
+        isMuted = safeGet(STORAGE_KEY_HUB_MUTED, "0") === "1";
+        syncMuteUI();
+      });
+
+      /* Service Worker registration (local only, safe try/catch) */
+      if ("serviceWorker" in navigator) {
+        try {
+          window.addEventListener("load", function () {
+            navigator.serviceWorker.register("./sw.js").catch(function () {
+              // Ignore registration failure on unsupported origins
+            });
+          });
+        } catch (err) {
+          // Ignore
+        }
+      }
+
+      initStars();
+      resizeStarBg();
+      syncMuteUI();
+      syncCoinsUI();
+      syncDailyUI();
+      renderGames();
+      window.requestAnimationFrame(drawStars);
+    })();
+  </script>
+</body>
+</html>
