@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "starlight-minigame-hub-v2";
+const CACHE_NAME = "starlight-minigame-hub-v3";
 const LOCAL_ASSETS = [
   "./",
   "./index.html",

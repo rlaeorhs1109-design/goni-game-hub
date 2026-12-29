@@ -21,7 +21,7 @@
       </div>
 
       <div class="hub-controls">
-        <div id="hubPlaysPill" class="plays-pill" aria-label="오늘 남은 무료 횟수">오늘 남은 횟수: 3/3</div>
+        <div id="hubPlaysPill" class="plays-pill" aria-label="오늘 남은 무료 횟수">지우 · 오늘 남은 횟수: 3/3</div>
 
         <div class="coin-pill" aria-label="누적 별 코인">
           <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
@@ -46,6 +46,11 @@
         </button>
       </div>
     </header>
+
+    <div class="profile-bar" aria-label="사용자 선택">
+      <span class="profile-bar-label">플레이어:</span>
+      <div id="hubProfileChips" class="profile-chips" role="radiogroup" aria-label="사용자 프로필 선택"></div>
+    </div>
 
     <section id="gamesGrid" class="games-grid" aria-label="미니게임 목록"></section>
 
@@ -81,7 +86,8 @@
         </div>
 
         <div class="modal-actions">
-          <button id="refillPlaysBtn" class="modal-btn-primary" type="button">오늘 3회 다시 충전</button>
+          <button id="refillSelectedBtn" class="modal-btn-primary" type="button">선택 사용자 3회 충전</button>
+          <button id="refillAllBtn" class="modal-btn-secondary" type="button">전체 3회 충전</button>
           <button id="parentControlsCloseBtn" class="modal-btn-secondary" type="button">닫기</button>
         </div>
       </div>
@@ -97,6 +103,22 @@
       const STORAGE_KEY_HUB_MUTED = "starlight_hub_muted_v1";
       const STORAGE_KEY_DAILY_PLAYS = "starlight_daily_plays_v1";
       const DAILY_LIMIT = 3;
+      const USER_PROFILES = [
+        { id: "jiwoo", label: "지우" },
+        { id: "seowoo", label: "서우" },
+        { id: "god", label: '"갓"' }
+      ];
+
+      function getProfileById(id) {
+        for (let i = 0; i < USER_PROFILES.length; i++) {
+          if (USER_PROFILES[i].id === id) return USER_PROFILES[i];
+        }
+        return USER_PROFILES[0];
+      }
+
+      function createDefaultUsers() {
+        return { jiwoo: DAILY_LIMIT, seowoo: DAILY_LIMIT, god: DAILY_LIMIT };
+      }
 
       function getLocalDateKey() {
         const d = new Date();
@@ -126,17 +148,38 @@
       function loadDailyState() {
         const today = getLocalDateKey();
         const raw = safeGet(STORAGE_KEY_DAILY_PLAYS, "");
-        let state = { date: today, remaining: DAILY_LIMIT, unlimited: false };
+        let state = {
+          date: today,
+          activeUser: USER_PROFILES[0].id,
+          users: createDefaultUsers(),
+          unlimited: false
+        };
+
         if (raw) {
           try {
             const parsed = JSON.parse(raw);
             if (parsed && typeof parsed === "object") {
               const unlimited = !!parsed.unlimited;
+              const activeUser = USER_PROFILES.some(function (u) { return u.id === parsed.activeUser; })
+                ? parsed.activeUser
+                : USER_PROFILES[0].id;
+
               if (parsed.date === today) {
-                const rem = typeof parsed.remaining === "number" ? Math.max(0, Math.min(DAILY_LIMIT, Math.floor(parsed.remaining))) : DAILY_LIMIT;
-                state = { date: today, remaining: rem, unlimited: unlimited };
+                const users = createDefaultUsers();
+                if (parsed.users && typeof parsed.users === "object") {
+                  USER_PROFILES.forEach(function (u) {
+                    const val = parsed.users[u.id];
+                    users[u.id] = typeof val === "number"
+                      ? Math.max(0, Math.min(DAILY_LIMIT, Math.floor(val)))
+                      : DAILY_LIMIT;
+                  });
+                } else if (typeof parsed.remaining === "number") {
+                  // Migrate legacy single-counter value to default active user
+                  users[USER_PROFILES[0].id] = Math.max(0, Math.min(DAILY_LIMIT, Math.floor(parsed.remaining)));
+                }
+                state = { date: today, activeUser: activeUser, users: users, unlimited: unlimited };
               } else {
-                state = { date: today, remaining: DAILY_LIMIT, unlimited: unlimited };
+                state = { date: today, activeUser: activeUser, users: createDefaultUsers(), unlimited: unlimited };
                 saveDailyState(state);
               }
             }
@@ -193,6 +236,7 @@
       const hubMuteOff = document.getElementById("hubMuteOff");
       const hubTotalCoinsEl = document.getElementById("hubTotalCoins");
       const hubPlaysPill = document.getElementById("hubPlaysPill");
+      const hubProfileChips = document.getElementById("hubProfileChips");
       const parentGearBtn = document.getElementById("parentGearBtn");
       const parentModal = document.getElementById("parentModal");
       const parentGateView = document.getElementById("parentGateView");
@@ -204,28 +248,64 @@
       const parentGateCloseBtn = document.getElementById("parentGateCloseBtn");
       const parentStatusDesc = document.getElementById("parentStatusDesc");
       const unlimitedToggleBtn = document.getElementById("unlimitedToggleBtn");
-      const refillPlaysBtn = document.getElementById("refillPlaysBtn");
+      const refillSelectedBtn = document.getElementById("refillSelectedBtn");
+      const refillAllBtn = document.getElementById("refillAllBtn");
       const parentControlsCloseBtn = document.getElementById("parentControlsCloseBtn");
       const gamesGrid = document.getElementById("gamesGrid");
       const hubToast = document.getElementById("hubToast");
       let toastTimer = null;
       let expectedMathAnswer = 0;
 
+      function renderProfileChips() {
+        const st = loadDailyState();
+        hubProfileChips.innerHTML = "";
+        USER_PROFILES.forEach(function (u) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "profile-chip" + (st.activeUser === u.id ? " active" : "");
+          btn.dataset.userId = u.id;
+          btn.setAttribute("role", "radio");
+          btn.setAttribute("aria-checked", st.activeUser === u.id ? "true" : "false");
+          btn.textContent = u.label;
+          btn.addEventListener("click", function () {
+            playClick();
+            const cur = loadDailyState();
+            cur.activeUser = u.id;
+            saveDailyState(cur);
+            syncDailyUI();
+          });
+          hubProfileChips.appendChild(btn);
+        });
+      }
+
       function syncDailyUI() {
         const st = loadDailyState();
+        const profile = getProfileById(st.activeUser);
+        const rem = st.users[profile.id];
+
         hubPlaysPill.classList.remove("empty", "unlimited");
         if (st.unlimited) {
-          hubPlaysPill.textContent = "오늘 남은 횟수: 무제한";
+          hubPlaysPill.textContent = profile.label + " · 오늘 남은 횟수: 무제한";
           hubPlaysPill.classList.add("unlimited");
-          parentStatusDesc.textContent = "무제한 테스트 모드 ON (기본 남은 횟수: " + st.remaining + "/" + DAILY_LIMIT + ")";
+          parentStatusDesc.textContent = "무제한 테스트 모드 ON (" + profile.label + " " + rem + "/" + DAILY_LIMIT + ")";
         } else {
-          hubPlaysPill.textContent = "오늘 남은 횟수: " + st.remaining + "/" + DAILY_LIMIT;
-          if (st.remaining <= 0) hubPlaysPill.classList.add("empty");
-          parentStatusDesc.textContent = "오늘 남은 횟수: " + st.remaining + "/" + DAILY_LIMIT;
+          hubPlaysPill.textContent = profile.label + " · 오늘 남은 횟수: " + rem + "/" + DAILY_LIMIT;
+          if (rem <= 0) hubPlaysPill.classList.add("empty");
+          parentStatusDesc.textContent =
+            "현재: " + profile.label + " (" + rem + "/" + DAILY_LIMIT + ") · 전체: " +
+            USER_PROFILES.map(function (u) { return u.label + " " + st.users[u.id] + "/" + DAILY_LIMIT; }).join(" / ");
         }
+        refillSelectedBtn.textContent = "선택 사용자 3회 충전 (" + profile.label + ")";
         unlimitedToggleBtn.textContent = st.unlimited ? "ON" : "OFF";
         unlimitedToggleBtn.classList.toggle("on", st.unlimited);
         unlimitedToggleBtn.setAttribute("aria-pressed", st.unlimited ? "true" : "false");
+
+        const chips = hubProfileChips.querySelectorAll(".profile-chip");
+        chips.forEach(function (c) {
+          const isAct = c.dataset.userId === st.activeUser;
+          c.classList.toggle("active", isAct);
+          c.setAttribute("aria-checked", isAct ? "true" : "false");
+        });
       }
 
       function openParentModal() {
@@ -270,14 +350,25 @@
         if (e.key === "Enter") checkMathGate();
       });
 
-      refillPlaysBtn.addEventListener("click", function () {
+      refillSelectedBtn.addEventListener("click", function () {
+        playClick();
+        const st = loadDailyState();
+        const profile = getProfileById(st.activeUser);
+        st.date = getLocalDateKey();
+        st.users[profile.id] = DAILY_LIMIT;
+        saveDailyState(st);
+        syncDailyUI();
+        showToast(profile.label + " 오늘 무료 3회가 충전되었어요!");
+      });
+
+      refillAllBtn.addEventListener("click", function () {
         playClick();
         const st = loadDailyState();
         st.date = getLocalDateKey();
-        st.remaining = DAILY_LIMIT;
+        st.users = createDefaultUsers();
         saveDailyState(st);
         syncDailyUI();
-        showToast("오늘 무료 3회가 다시 충전되었어요!");
+        showToast("전체 사용자 3회가 모두 충전되었어요!");
       });
 
       unlimitedToggleBtn.addEventListener("click", function () {
@@ -471,6 +562,7 @@
       resizeStarBg();
       syncMuteUI();
       syncCoinsUI();
+      renderProfileChips();
       syncDailyUI();
       renderGames();
       window.requestAnimationFrame(drawStars);

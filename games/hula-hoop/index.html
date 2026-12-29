@@ -398,6 +398,43 @@
       color: #caffc0;
     }
 
+    .profile-switcher {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 4px;
+    }
+
+    .profile-chip {
+      padding: 5px 12px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(167, 196, 255, 0.3);
+      background: rgba(20, 28, 66, 0.78);
+      color: var(--text-sub);
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+    }
+
+    .profile-chip:hover {
+      border-color: rgba(126, 227, 255, 0.62);
+      color: #ffffff;
+    }
+
+    .profile-chip.active {
+      border-color: var(--accent-gold);
+      background: linear-gradient(135deg, rgba(255, 226, 122, 0.24), rgba(255, 142, 199, 0.24));
+      color: #fff8d6;
+      box-shadow: 0 0 0 2px rgba(255, 216, 107, 0.22);
+    }
+
+    .profile-chip:active {
+      transform: scale(0.95);
+    }
+
     .limit-icon-wrap {
       width: 62px;
       height: 62px;
@@ -766,7 +803,8 @@
             <canvas id="startBestIcon" class="best-mini-icon" width="56" height="52" aria-hidden="true"></canvas>
             <span id="startBestText">오락실 1위: 아직 기록 없음</span>
           </div>
-          <div id="gameDailyPlaysBadge" class="daily-plays-badge">오늘 남은 횟수: 3/3</div>
+          <div id="gameProfileSwitcher" class="profile-switcher" role="radiogroup" aria-label="사용자 프로필 선택"></div>
+          <div id="gameDailyPlaysBadge" class="daily-plays-badge">지우 · 오늘 남은 횟수: 3/3</div>
         </div>
 
         <div id="animalGrid" class="animal-grid" role="radiogroup" aria-label="동물 캐릭터 10종 선택"></div>
@@ -866,6 +904,22 @@
       const STORAGE_KEY_HUB_MUTED = "starlight_hub_muted_v1";
       const STORAGE_KEY_DAILY_PLAYS = "starlight_daily_plays_v1";
       const DAILY_LIMIT = 3;
+      const USER_PROFILES = [
+        { id: "jiwoo", label: "지우" },
+        { id: "seowoo", label: "서우" },
+        { id: "god", label: '"갓"' }
+      ];
+
+      function getProfileById(id) {
+        for (let i = 0; i < USER_PROFILES.length; i++) {
+          if (USER_PROFILES[i].id === id) return USER_PROFILES[i];
+        }
+        return USER_PROFILES[0];
+      }
+
+      function createDefaultUsers() {
+        return { jiwoo: DAILY_LIMIT, seowoo: DAILY_LIMIT, god: DAILY_LIMIT };
+      }
 
       function getLocalDateKey() {
         const d = new Date();
@@ -878,17 +932,37 @@
       function loadDailyState() {
         const today = getLocalDateKey();
         const raw = safeGetStorage(STORAGE_KEY_DAILY_PLAYS, "");
-        let state = { date: today, remaining: DAILY_LIMIT, unlimited: false };
+        let state = {
+          date: today,
+          activeUser: USER_PROFILES[0].id,
+          users: createDefaultUsers(),
+          unlimited: false
+        };
+
         if (raw) {
           try {
             const parsed = JSON.parse(raw);
             if (parsed && typeof parsed === "object") {
               const unlimited = !!parsed.unlimited;
+              const activeUser = USER_PROFILES.some(function (u) { return u.id === parsed.activeUser; })
+                ? parsed.activeUser
+                : USER_PROFILES[0].id;
+
               if (parsed.date === today) {
-                const rem = typeof parsed.remaining === "number" ? Math.max(0, Math.min(DAILY_LIMIT, Math.floor(parsed.remaining))) : DAILY_LIMIT;
-                state = { date: today, remaining: rem, unlimited: unlimited };
+                const users = createDefaultUsers();
+                if (parsed.users && typeof parsed.users === "object") {
+                  USER_PROFILES.forEach(function (u) {
+                    const val = parsed.users[u.id];
+                    users[u.id] = typeof val === "number"
+                      ? Math.max(0, Math.min(DAILY_LIMIT, Math.floor(val)))
+                      : DAILY_LIMIT;
+                  });
+                } else if (typeof parsed.remaining === "number") {
+                  users[USER_PROFILES[0].id] = Math.max(0, Math.min(DAILY_LIMIT, Math.floor(parsed.remaining)));
+                }
+                state = { date: today, activeUser: activeUser, users: users, unlimited: unlimited };
               } else {
-                state = { date: today, remaining: DAILY_LIMIT, unlimited: unlimited };
+                state = { date: today, activeUser: activeUser, users: createDefaultUsers(), unlimited: unlimited };
                 saveDailyState(state);
               }
             }
@@ -912,8 +986,9 @@
       function consumeDailyPlay() {
         const st = loadDailyState();
         if (st.unlimited) return true;
-        if (st.remaining <= 0) return false;
-        st.remaining -= 1;
+        const uid = getProfileById(st.activeUser).id;
+        if (st.users[uid] <= 0) return false;
+        st.users[uid] -= 1;
         saveDailyState(st);
         return true;
       }
@@ -2034,6 +2109,7 @@
       const startBestIcon = document.getElementById("startBestIcon");
       const startBestIconCtx = startBestIcon.getContext("2d");
       const startBestText = document.getElementById("startBestText");
+      const gameProfileSwitcher = document.getElementById("gameProfileSwitcher");
       const gameDailyPlaysBadge = document.getElementById("gameDailyPlaysBadge");
       const startGameBtn = document.getElementById("startGameBtn");
       const limitOverlay = document.getElementById("limitOverlay");
@@ -2286,16 +2362,44 @@
         updateDailyPlaysUI();
       }
 
+      function buildProfileSwitcher() {
+        gameProfileSwitcher.innerHTML = "";
+        USER_PROFILES.forEach(function (u) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "profile-chip";
+          btn.dataset.userId = u.id;
+          btn.setAttribute("role", "radio");
+          btn.textContent = u.label;
+          btn.addEventListener("click", function () {
+            Sound.playClick();
+            const cur = loadDailyState();
+            cur.activeUser = u.id;
+            saveDailyState(cur);
+            updateDailyPlaysUI();
+          });
+          gameProfileSwitcher.appendChild(btn);
+        });
+      }
+
       function updateDailyPlaysUI() {
         const st = loadDailyState();
+        const profile = getProfileById(st.activeUser);
+        const rem = st.users[profile.id];
         gameDailyPlaysBadge.classList.remove("empty", "unlimited");
         if (st.unlimited) {
-          gameDailyPlaysBadge.textContent = "오늘 남은 횟수: 무제한";
+          gameDailyPlaysBadge.textContent = profile.label + " · 오늘 남은 횟수: 무제한";
           gameDailyPlaysBadge.classList.add("unlimited");
         } else {
-          gameDailyPlaysBadge.textContent = "오늘 남은 횟수: " + st.remaining + "/" + DAILY_LIMIT;
-          if (st.remaining <= 0) gameDailyPlaysBadge.classList.add("empty");
+          gameDailyPlaysBadge.textContent = profile.label + " · 오늘 남은 횟수: " + rem + "/" + DAILY_LIMIT;
+          if (rem <= 0) gameDailyPlaysBadge.classList.add("empty");
         }
+        const chips = gameProfileSwitcher.querySelectorAll(".profile-chip");
+        chips.forEach(function (c) {
+          const isAct = c.dataset.userId === st.activeUser;
+          c.classList.toggle("active", isAct);
+          c.setAttribute("aria-checked", isAct ? "true" : "false");
+        });
       }
 
       function renderLivePreviews(nowSec) {
@@ -3453,6 +3557,7 @@
       resizeCanvas();
       initScenery();
       syncMuteIcons();
+      buildProfileSwitcher();
       buildAnimalGrid();
       bindEvents();
       window.requestAnimationFrame(loop);
