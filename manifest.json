@@ -1,5 +1,5 @@
 {
-  "name": "별빛 마을 미니게임 허브",
+  "name": "별빛 미니게임 팩",
   "short_name": "별빛 미니게임",
   "description": "별빛 마을 분위기의 모바일 우선 HTML5 미니게임 오락실 허브",
   "start_url": "./index.html",
