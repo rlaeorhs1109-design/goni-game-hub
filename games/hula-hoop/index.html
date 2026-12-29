@@ -228,10 +228,31 @@
     }
 
     #jumpBtn .sub-label {
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 800;
-      opacity: 0.8;
+      opacity: 0.85;
       margin-top: 2px;
+    }
+
+    .jump-dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 4px;
+    }
+
+    .jump-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #241236;
+      opacity: 0.92;
+      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+
+    .jump-dot.used {
+      opacity: 0.24;
+      transform: scale(0.76);
     }
 
     #jumpBtn:active, #jumpBtn.pressed {
@@ -855,11 +876,15 @@
       </div>
     </div>
 
-    <div id="playHint" class="play-hint hidden">화면 탭 · Space · ↑ 로 1단/2단 점프!</div>
+    <div id="playHint" class="play-hint hidden">화면 탭 · Space · ↑ 로 최대 3단 점프!</div>
 
     <button id="jumpBtn" class="hidden" type="button" aria-label="점프">
       <span>점프!</span>
-      <span class="sub-label">2단 가능</span>
+      <span id="jumpDots" class="jump-dots" aria-label="남은 점프 횟수">
+        <span class="jump-dot"></span>
+        <span class="jump-dot"></span>
+        <span class="jump-dot"></span>
+      </span>
     </button>
 
     <!-- Start / Character Select Overlay -->
@@ -2208,6 +2233,7 @@
       const muteIconOff = document.getElementById("muteIconOff");
       const pauseBtn = document.getElementById("pauseBtn");
       const jumpBtn = document.getElementById("jumpBtn");
+      const jumpDotsEl = document.getElementById("jumpDots");
       const playHint = document.getElementById("playHint");
 
       const startOverlay = document.getElementById("startOverlay");
@@ -2313,6 +2339,9 @@
       }
 
       /* Game runtime state */
+      const MAX_JUMPS = 3;
+      const JUMP_BUFFER_SEC = 0.12;
+
       const game = {
         mode: "menu", // 'menu' | 'playing' | 'paused' | 'gameover'
         time: 0,
@@ -2335,8 +2364,10 @@
         player: {
           y: 0,
           vy: 0,
-          jumpsLeft: 2,
+          jumpsLeft: MAX_JUMPS,
+          maxJumps: MAX_JUMPS,
           coyoteTimer: 0,
+          jumpBufferTimer: 0,
           onGround: true,
           squashX: 1,
           squashY: 1,
@@ -2617,6 +2648,14 @@
         }
       }
 
+      function updateJumpDotsUI() {
+        if (!jumpDotsEl) return;
+        const dots = jumpDotsEl.querySelectorAll(".jump-dot");
+        dots.forEach(function (dot, idx) {
+          dot.classList.toggle("used", idx >= game.player.jumpsLeft);
+        });
+      }
+
       function updateHUD() {
         scoreText.textContent = String(game.score);
         coinText.textContent = String(game.coins);
@@ -2627,6 +2666,7 @@
         } else {
           comboPill.classList.add("hidden");
         }
+        updateJumpDotsUI();
       }
 
       function syncMuteIcons() {
@@ -2644,13 +2684,31 @@
       /* =========================================================
        * 9. Gameplay Lifecycle, 4 Hoop Patterns & Physics
        * ========================================================= */
-      const HOOP_PALETTES = [
-        { main: "#7ee3ff", glow: "rgba(126, 227, 255, 0.65)", back: "#3c88b8", rim: "#e0f9ff" },
-        { main: "#ffd86b", glow: "rgba(255, 216, 107, 0.65)", back: "#b3832d", rim: "#fff8d6" },
-        { main: "#ff8ec7", glow: "rgba(255, 142, 199, 0.65)", back: "#a84478", rim: "#ffe0f0" },
-        { main: "#a9ff9c", glow: "rgba(169, 255, 156, 0.65)", back: "#459e50", rim: "#e8ffe3" },
-        { main: "#c49bff", glow: "rgba(196, 155, 255, 0.65)", back: "#6a48a8", rim: "#efe3ff" }
-      ];
+      /* Height-based natural color palettes (no text labels):
+       * low: mint/sky, mid: yellow/orange, high: pink/gold */
+      const HOOP_HEIGHT_PALETTES = {
+        low: [
+          { main: "#7ee3ff", glow: "rgba(126, 227, 255, 0.68)", back: "#3788b5", rim: "#e3faff" },
+          { main: "#7ef0d2", glow: "rgba(126, 240, 210, 0.68)", back: "#2f947c", rim: "#e3fff7" }
+        ],
+        mid: [
+          { main: "#ffd86b", glow: "rgba(255, 216, 107, 0.68)", back: "#b3832d", rim: "#fff8d6" },
+          { main: "#ffad5c", glow: "rgba(255, 173, 92, 0.68)", back: "#b56126", rim: "#ffe7cc" }
+        ],
+        high: [
+          { main: "#ff8ec7", glow: "rgba(255, 142, 199, 0.72)", back: "#a84478", rim: "#ffe6b8" },
+          { main: "#ff9ed2", glow: "rgba(255, 206, 115, 0.72)", back: "#a85678", rim: "#fff1bf" }
+        ]
+      };
+
+      function pickHoopPaletteByRatio(ratio, counter) {
+        // ratio: 0 = highest, 1 = lowest
+        let tier = "mid";
+        if (ratio >= 0.64) tier = "low";
+        else if (ratio < 0.34) tier = "high";
+        const list = HOOP_HEIGHT_PALETTES[tier];
+        return list[counter % list.length];
+      }
 
       function resetGame() {
         const groundY = getGroundY();
@@ -2673,8 +2731,9 @@
 
         game.player.y = groundY - footOffset;
         game.player.vy = 0;
-        game.player.jumpsLeft = 2;
+        game.player.jumpsLeft = MAX_JUMPS;
         game.player.coyoteTimer = 0.12;
+        game.player.jumpBufferTimer = 0;
         game.player.onGround = true;
         game.player.squashX = 1;
         game.player.squashY = 1;
@@ -2777,9 +2836,7 @@
         resultOverlay.classList.remove("hidden");
       }
 
-      function triggerJump() {
-        if (game.mode !== "playing") return;
-        Sound.ensure();
+      function executeJump() {
         const animal = getAnimal();
         const p = game.player;
         const unit = Math.min(viewH, 760);
@@ -2790,39 +2847,59 @@
           p.vy = -baseJumpV * animal.jumpMult;
           p.onGround = false;
           p.coyoteTimer = 0;
-          p.jumpsLeft = 1;
+          p.jumpBufferTimer = 0;
+          p.jumpsLeft = MAX_JUMPS - 1;
           p.squashX = 0.82;
           p.squashY = 1.24;
           Sound.playJump(false);
           spawnBurst(getPlayerX(), p.y + getPlayerBaseRadius() * 0.7, animal.sparkColor, 9, false);
+          updateJumpDotsUI();
+          return true;
         } else if (p.jumpsLeft > 0) {
-          p.vy = -baseJumpV * 0.9 * animal.doubleJumpMult;
-          p.jumpsLeft = 0;
+          const isThird = p.jumpsLeft === 1;
+          p.vy = -baseJumpV * (isThird ? 0.84 : 0.9) * animal.doubleJumpMult;
+          p.jumpsLeft = Math.max(0, p.jumpsLeft - 1);
+          p.jumpBufferTimer = 0;
           p.squashX = 0.78;
           p.squashY = 1.26;
           p.spinBoost = 1;
           Sound.playJump(true);
-          spawnBurst(getPlayerX(), p.y + getPlayerBaseRadius() * 0.4, "#fff0a6", 12, true);
+          spawnBurst(getPlayerX(), p.y + getPlayerBaseRadius() * 0.4, isThird ? "#9cf0ff" : "#fff0a6", 12, true);
+          updateJumpDotsUI();
+          return true;
+        }
+        return false;
+      }
+
+      function triggerJump() {
+        if (game.mode !== "playing") return;
+        Sound.ensure();
+        if (!executeJump()) {
+          // Keep short 120ms input buffer so taps right before landing or hoop clear fire immediately
+          game.player.jumpBufferTimer = JUMP_BUFFER_SEC;
         }
       }
 
       function createSingleHoop(opts) {
         const groundY = getGroundY();
         const playerR = getPlayerBaseRadius();
-        const difficulty = Math.min(1, game.hoopsCleared / 28);
-        const ry = Math.max(54, Math.min(76, viewH * 0.105)) * (1 - difficulty * 0.11);
+        const difficulty = Math.min(1, game.hoopsCleared / 30);
+        const ry = Math.max(58, Math.min(82, viewH * 0.112)) * (1 - difficulty * 0.09);
         const rx = ry * 0.34;
+        const unit = Math.min(viewH, 760);
 
-        const minCenterY = Math.max(96 + ry, groundY - viewH * 0.46);
-        const maxCenterY = groundY - ry - playerR * 0.35;
-        const span = Math.max(40, maxCenterY - minCenterY);
+        // Lower max hoop height so even the highest ring is comfortably reachable with 1st+2nd jump
+        const minCenterY = Math.max(110 + ry, groundY - unit * 0.32);
+        const maxCenterY = groundY - ry - playerR * 0.32;
+        const span = Math.max(36, maxCenterY - minCenterY);
 
-        const ratio = opts.ratio !== undefined ? opts.ratio : 0.15 + Math.random() * 0.76;
+        const ratio = opts.ratio !== undefined ? opts.ratio : 0.12 + Math.random() * 0.8;
         const centerY = Math.max(minCenterY, Math.min(maxCenterY, minCenterY + span * ratio));
 
-        const baseSpeed = Math.max(200, Math.min(340, viewW * 0.36));
-        const speed = opts.speed || baseSpeed * (1 + difficulty * 0.4);
-        const palette = HOOP_PALETTES[game.hoopCounter % HOOP_PALETTES.length];
+        const baseSpeed = Math.max(168, Math.min(285, viewW * 0.30));
+        const speed = opts.speed || baseSpeed * (1 + difficulty * 0.36);
+        const normRatio = Math.max(0, Math.min(1, (centerY - minCenterY) / span));
+        const palette = pickHoopPaletteByRatio(normRatio, game.hoopCounter);
         const leadDist = Math.min(155, Math.max(98, viewW * 0.19));
 
         const coins = [];
@@ -2849,7 +2926,7 @@
           pattern: opts.pattern || "basic", // 'basic' | 'wavy' | 'rainbow' | 'pair'
           scoreMult: opts.pattern === "rainbow" ? 2 : 1,
           bobAmp: opts.bobAmp || 0,
-          bobSpeed: opts.bobSpeed || 2.1,
+          bobSpeed: opts.bobSpeed || 1.9,
           bobPhase: opts.bobPhase || Math.random() * Math.PI * 2
         };
       }
@@ -2857,12 +2934,9 @@
       function spawnHoopPattern() {
         game.hoopCounter++;
         const n = game.hoopCounter;
-        const difficulty = Math.min(1, game.hoopsCleared / 28);
-        const baseSpeed = Math.max(200, Math.min(340, viewW * 0.36)) * (1 + difficulty * 0.4);
+        const difficulty = Math.min(1, game.hoopsCleared / 30);
+        const baseSpeed = Math.max(168, Math.min(285, viewW * 0.30)) * (1 + difficulty * 0.36);
 
-        // Pattern progression:
-        // 1-2: friendly basic
-        // 3+: introduces wavy, golden rainbow (2x), and double-set pair rings
         let pattern = "basic";
         if (n === 1) {
           pattern = "basic";
@@ -2874,17 +2948,17 @@
           pattern = "pair";
         } else {
           const r = Math.random();
-          if (r < 0.36) pattern = "basic";
+          if (r < 0.38) pattern = "basic";
           else if (r < 0.66) pattern = "wavy";
           else if (r < 0.84) pattern = "rainbow";
           else pattern = "pair";
         }
 
         if (pattern === "pair") {
-          // 2 consecutive hoops spaced comfortably in sequence
-          const firstRatio = 0.62 + (Math.random() - 0.5) * 0.2;
-          const secondRatio = Math.max(0.18, firstRatio - 0.26);
-          const pairGap = Math.max(195, Math.min(260, viewW * 0.36));
+          // Generous horizontal spacing and gentle step between consecutive pair rings
+          const firstRatio = 0.66 + (Math.random() - 0.5) * 0.16;
+          const secondRatio = Math.max(0.24, firstRatio - 0.18);
+          const pairGap = Math.max(245, Math.min(330, viewW * 0.44));
           const h1 = createSingleHoop({
             pattern: "pair",
             ratio: firstRatio,
@@ -2899,16 +2973,16 @@
             coinCount: 2
           });
           game.hoops.push(h1, h2);
-          return 0.7; // Extra spacing after pair
+          return 0.85;
         }
 
         if (pattern === "wavy") {
           const h = createSingleHoop({
             pattern: "wavy",
-            ratio: 0.45 + (Math.random() - 0.5) * 0.24,
+            ratio: 0.48 + (Math.random() - 0.5) * 0.22,
             speed: baseSpeed,
-            bobAmp: 24 + difficulty * 10,
-            bobSpeed: 2.0 + Math.random() * 0.8
+            bobAmp: 20 + difficulty * 8,
+            bobSpeed: 1.85 + Math.random() * 0.7
           });
           game.hoops.push(h);
           return 0;
@@ -2917,19 +2991,18 @@
         if (pattern === "rainbow") {
           const h = createSingleHoop({
             pattern: "rainbow",
-            ratio: 0.24 + Math.random() * 0.48,
-            speed: baseSpeed * 1.04,
-            bobAmp: 12,
-            bobSpeed: 1.7
+            ratio: 0.28 + Math.random() * 0.44,
+            speed: baseSpeed * 1.03,
+            bobAmp: 10,
+            bobSpeed: 1.6
           });
           game.hoops.push(h);
           return 0;
         }
 
-        // Basic steady ring
         const h = createSingleHoop({
           pattern: "basic",
-          ratio: n === 1 ? 0.72 : 0.16 + Math.random() * 0.74,
+          ratio: n === 1 ? 0.74 : 0.18 + Math.random() * 0.72,
           speed: baseSpeed
         });
         game.hoops.push(h);
@@ -3076,6 +3149,10 @@
           if (p.vy < 0) p.vy = 0;
         }
 
+        if (p.jumpBufferTimer > 0) {
+          p.jumpBufferTimer = Math.max(0, p.jumpBufferTimer - dt);
+        }
+
         if (p.y >= footY) {
           if (!p.onGround && p.vy > 140) {
             p.squashX = 1.2;
@@ -3084,8 +3161,12 @@
           p.y = footY;
           p.vy = 0;
           p.onGround = true;
-          p.jumpsLeft = 2;
+          p.jumpsLeft = MAX_JUMPS;
           p.coyoteTimer = 0.12;
+          updateJumpDotsUI();
+          if (p.jumpBufferTimer > 0) {
+            executeJump();
+          }
         }
 
         p.squashX += (1 - p.squashX) * Math.min(1, dt * 12);
@@ -3096,9 +3177,9 @@
         game.spawnTimer -= dt;
         if (game.spawnTimer <= 0) {
           const extraDelay = spawnHoopPattern();
-          const difficulty = Math.min(1, game.hoopsCleared / 26);
-          const interval = 2.02 - difficulty * 0.56 + (Math.random() - 0.5) * 0.25 + extraDelay;
-          game.spawnTimer = Math.max(1.18, interval);
+          const difficulty = Math.min(1, game.hoopsCleared / 30);
+          const interval = 2.28 - difficulty * 0.52 + (Math.random() - 0.5) * 0.24 + extraDelay;
+          game.spawnTimer = Math.max(1.32, interval);
         }
 
         // Update hoops & collisions
@@ -3139,8 +3220,9 @@
 
           if (h.state === "approaching" && prevX >= playerX && h.x < playerX) {
             const dy = Math.abs(p.y - h.y);
-            const passAllowance = h.ry - playerR * 0.32;
-            const rimOuter = h.ry + playerR * 0.72;
+            // Relaxed pass-through radius (~+18% more forgiving for kids)
+            const passAllowance = h.ry * 1.16 - playerR * 0.15;
+            const rimOuter = h.ry * 1.24 + playerR * 0.55;
 
             if (dy <= passAllowance) {
               h.state = "passed";
@@ -3149,7 +3231,13 @@
               game.combo += 1 + animal.comboBonus;
               if (game.combo > game.maxCombo) game.maxCombo = game.combo;
 
-              const isPerfect = dy <= h.ry * 0.38;
+              // Restore +1 mid-air jump (up to MAX_JUMPS) on every hoop clear!
+              p.jumpsLeft = Math.min(MAX_JUMPS, p.jumpsLeft + 1);
+              if (p.jumpBufferTimer > 0) {
+                executeJump();
+              }
+
+              const isPerfect = dy <= h.ry * 0.45;
               const isRainbow = h.pattern === "rainbow";
               const mult = Math.min(5, 1 + Math.floor(game.combo / 3));
               const gained = (isPerfect ? 120 : 80) * mult * h.scoreMult;
@@ -3592,6 +3680,19 @@
           squashY: p.squashY
         });
         ctx.restore();
+
+        // Subtle remaining jump dots near character while playing in mid-air
+        if (game.mode === "playing" && !p.onGround) {
+          const dotY = p.y + playerR + 10;
+          for (let i = 0; i < MAX_JUMPS; i++) {
+            const dotX = playerX + (i - 1) * 9;
+            const avail = i < p.jumpsLeft;
+            ctx.fillStyle = avail ? "rgba(255, 232, 130, 0.92)" : "rgba(180, 200, 255, 0.25)";
+            ctx.beginPath();
+            ctx.arc(dotX, dotY, avail ? 3.2 : 2.3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
       }
 
       function drawEffects() {
@@ -3760,6 +3861,24 @@
 
         window.requestAnimationFrame(loop);
       }
+
+      // Expose read-only runtime snapshot for verification without affecting gameplay
+      window.__HULA_HOOP_STATE__ = function () {
+        const nextHoop = game.hoops.find(function (h) { return h.state === "approaching"; });
+        return {
+          mode: game.mode,
+          jumpsLeft: game.player.jumpsLeft,
+          maxJumps: MAX_JUMPS,
+          onGround: game.player.onGround,
+          playerX: getPlayerX(),
+          playerY: game.player.y,
+          playerVy: game.player.vy,
+          hoopsCleared: game.hoopsCleared,
+          hoopCount: game.hoops.length,
+          nextHoopX: nextHoop ? nextHoop.x : null,
+          nextHoopY: nextHoop ? nextHoop.y : null
+        };
+      };
 
       resizeCanvas();
       initScenery();
