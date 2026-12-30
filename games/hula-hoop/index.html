@@ -2701,11 +2701,15 @@
         ]
       };
 
-      function pickHoopPaletteByRatio(ratio, counter) {
+      function getHoopHeightTier(ratio) {
         // ratio: 0 = highest, 1 = lowest
-        let tier = "mid";
-        if (ratio >= 0.64) tier = "low";
-        else if (ratio < 0.34) tier = "high";
+        if (ratio >= 0.64) return "low";
+        if (ratio < 0.34) return "high";
+        return "mid";
+      }
+
+      function pickHoopPaletteByRatio(ratio, counter) {
+        const tier = getHoopHeightTier(ratio);
         const list = HOOP_HEIGHT_PALETTES[tier];
         return list[counter % list.length];
       }
@@ -2894,11 +2898,24 @@
         const span = Math.max(36, maxCenterY - minCenterY);
 
         const ratio = opts.ratio !== undefined ? opts.ratio : 0.12 + Math.random() * 0.8;
-        const centerY = Math.max(minCenterY, Math.min(maxCenterY, minCenterY + span * ratio));
+        let centerY = Math.max(minCenterY, Math.min(maxCenterY, minCenterY + span * ratio));
 
+        // Safe bounded vertical oscillation (never exceeds screen/ground bounds or pass-through margin)
+        let bobAmp = opts.bobAmp || 0;
+        if (bobAmp > 0) {
+          const maxSafeAmpByRadius = ry * 0.34;
+          const maxSafeAmpBySpan = span * 0.42;
+          bobAmp = Math.min(bobAmp, maxSafeAmpByRadius, maxSafeAmpBySpan);
+          if (bobAmp > 0) {
+            centerY = Math.max(minCenterY + bobAmp, Math.min(maxCenterY - bobAmp, centerY));
+          }
+        }
+
+        // Preserve exact existing speed & acceleration curve
         const baseSpeed = Math.max(168, Math.min(285, viewW * 0.30));
         const speed = opts.speed || baseSpeed * (1 + difficulty * 0.36);
         const normRatio = Math.max(0, Math.min(1, (centerY - minCenterY) / span));
+        const tier = getHoopHeightTier(normRatio);
         const palette = pickHoopPaletteByRatio(normRatio, game.hoopCounter);
         const leadDist = Math.min(155, Math.max(98, viewW * 0.19));
 
@@ -2915,9 +2932,12 @@
           x: opts.startX || (viewW + rx + 44),
           y: centerY,
           baseY: centerY,
+          minYBound: minCenterY,
+          maxYBound: maxCenterY,
           rx: rx,
           ry: ry,
           speed: speed,
+          tier: tier,
           palette: palette,
           leadDist: leadDist,
           coins: coins,
@@ -2925,7 +2945,7 @@
           flash: 0,
           pattern: opts.pattern || "basic", // 'basic' | 'wavy' | 'rainbow' | 'pair'
           scoreMult: opts.pattern === "rainbow" ? 2 : 1,
-          bobAmp: opts.bobAmp || 0,
+          bobAmp: bobAmp,
           bobSpeed: opts.bobSpeed || 1.9,
           bobPhase: opts.bobPhase || Math.random() * Math.PI * 2
         };
@@ -2935,34 +2955,37 @@
         game.hoopCounter++;
         const n = game.hoopCounter;
         const difficulty = Math.min(1, game.hoopsCleared / 30);
+        // Preserve exact existing base speed & acceleration curve
         const baseSpeed = Math.max(168, Math.min(285, viewW * 0.30)) * (1 + difficulty * 0.36);
 
         let pattern = "basic";
         if (n === 1) {
-          pattern = "basic";
+          pattern = "basic"; // Warmup hoop
         } else if (n === 2) {
-          pattern = "wavy";
+          pattern = "wavy"; // Early introduction to gentle oscillation
+        } else if (n === 4) {
+          pattern = "pair"; // Early introduction to 1st->2nd consecutive sequence
         } else if (n % 5 === 0) {
           pattern = "rainbow";
-        } else if (n >= 4 && n % 4 === 0) {
-          pattern = "pair";
         } else {
+          // After warmup: 35% wavy oscillation, 24% 1->2 consecutive pair, 13% rainbow, 28% basic
           const r = Math.random();
-          if (r < 0.38) pattern = "basic";
-          else if (r < 0.66) pattern = "wavy";
-          else if (r < 0.84) pattern = "rainbow";
-          else pattern = "pair";
+          if (r < 0.35) pattern = "wavy";
+          else if (r < 0.59) pattern = "pair";
+          else if (r < 0.72) pattern = "rainbow";
+          else pattern = "basic";
         }
 
         if (pattern === "pair") {
-          // Generous horizontal spacing and gentle step between consecutive pair rings
-          const firstRatio = 0.66 + (Math.random() - 0.5) * 0.16;
-          const secondRatio = Math.max(0.24, firstRatio - 0.18);
-          const pairGap = Math.max(245, Math.min(330, viewW * 0.44));
+          // 1st (low / mint-sky) -> generous gap -> 2nd (mid / yellow-orange), fixed height (bobAmp = 0)
+          const firstRatio = 0.70 + Math.random() * 0.16; // Strictly low tier (>= 0.64)
+          const secondRatio = 0.38 + Math.random() * 0.16; // Strictly mid tier (0.34..0.64), never forces 3rd height
+          const pairGap = Math.max(255, Math.min(340, viewW * 0.45));
           const h1 = createSingleHoop({
             pattern: "pair",
             ratio: firstRatio,
             speed: baseSpeed,
+            bobAmp: 0,
             coinCount: 2
           });
           const h2 = createSingleHoop({
@@ -2970,6 +2993,7 @@
             ratio: secondRatio,
             speed: baseSpeed,
             startX: h1.x + pairGap,
+            bobAmp: 0,
             coinCount: 2
           });
           game.hoops.push(h1, h2);
@@ -2977,12 +3001,13 @@
         }
 
         if (pattern === "wavy") {
+          // Smooth sine oscillation within safe radius & viewport/ground bounds
           const h = createSingleHoop({
             pattern: "wavy",
-            ratio: 0.48 + (Math.random() - 0.5) * 0.22,
+            ratio: 0.36 + Math.random() * 0.28,
             speed: baseSpeed,
-            bobAmp: 20 + difficulty * 8,
-            bobSpeed: 1.85 + Math.random() * 0.7
+            bobAmp: 18 + difficulty * 8,
+            bobSpeed: 1.65 + Math.random() * 0.6
           });
           game.hoops.push(h);
           return 0;
@@ -2993,8 +3018,8 @@
             pattern: "rainbow",
             ratio: 0.28 + Math.random() * 0.44,
             speed: baseSpeed * 1.03,
-            bobAmp: 10,
-            bobSpeed: 1.6
+            bobAmp: Math.random() < 0.35 ? 12 : 0,
+            bobSpeed: 1.65
           });
           game.hoops.push(h);
           return 0;
@@ -3003,7 +3028,8 @@
         const h = createSingleHoop({
           pattern: "basic",
           ratio: n === 1 ? 0.74 : 0.18 + Math.random() * 0.72,
-          speed: baseSpeed
+          speed: baseSpeed,
+          bobAmp: 0
         });
         game.hoops.push(h);
         return 0;
@@ -3188,7 +3214,8 @@
           const prevX = h.x;
           h.x -= h.speed * dt;
           if (h.bobAmp > 0) {
-            h.y = h.baseY + Math.sin(game.time * h.bobSpeed + h.bobPhase) * h.bobAmp;
+            const rawY = h.baseY + Math.sin(game.time * h.bobSpeed + h.bobPhase) * h.bobAmp;
+            h.y = Math.max(h.minYBound, Math.min(h.maxYBound, rawY));
           }
           if (h.flash > 0) h.flash = Math.max(0, h.flash - dt * 2.5);
 
@@ -3873,10 +3900,27 @@
           playerX: getPlayerX(),
           playerY: game.player.y,
           playerVy: game.player.vy,
+          groundY: getGroundY(),
           hoopsCleared: game.hoopsCleared,
           hoopCount: game.hoops.length,
           nextHoopX: nextHoop ? nextHoop.x : null,
-          nextHoopY: nextHoop ? nextHoop.y : null
+          nextHoopY: nextHoop ? nextHoop.y : null,
+          hoops: game.hoops.map(function (h) {
+            return {
+              pattern: h.pattern,
+              tier: h.tier,
+              state: h.state,
+              x: h.x,
+              y: h.y,
+              baseY: h.baseY,
+              minYBound: h.minYBound,
+              maxYBound: h.maxYBound,
+              ry: h.ry,
+              speed: h.speed,
+              bobAmp: h.bobAmp,
+              bobSpeed: h.bobSpeed
+            };
+          })
         };
       };
 

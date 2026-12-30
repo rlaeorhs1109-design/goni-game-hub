@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "goni-game-hub-v5";
+const CACHE_NAME = "goni-game-hub-v6";
 const LOCAL_ASSETS = [
   "./",
   "./index.html",
